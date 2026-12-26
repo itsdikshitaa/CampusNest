@@ -24,14 +24,75 @@ before(async () => {
 })
 after(async () => connection?.close())
 
-test('repeat seeding keeps 9 listings and search combines inclusively priced rooms with meals', async () => {
+test('repeat seeding keeps 13 listings and search combines inclusively priced rooms with meals', async () => {
+  const original = await connection.db.collection('rooms').findOne({ sample: 1 })
+  await connection.db.collection('rooms').updateOne({ _id: original._id }, { $unset: { city: '' } })
   await seedRooms(connection.db)
   const { body } = await request(app).get('/api/rooms').expect(200)
-  assert.equal(body.length, 9)
+  assert.equal(body.length, 13)
+  assert.equal(body.find(room => room._id === original._id.toString()).city, 'Bengaluru')
   const filters = { ...initialFilters, search: '  CHRIST ', budget: '7500', meals: true, distance: '1.2', sharing: 'Double' }
   const matches = selectRooms(body, 'Explore', [], filters, 'Lowest rent')
   assert.deepEqual(matches.map(item => item.name), ['Olive House PG'])
-  assert.equal(selectRooms(body, 'Explore', [], initialFilters, 'Lowest rent')[0].rent, 6000)
+  assert.equal(selectRooms(body, 'Explore', [], initialFilters, 'Lowest rent')[0].rent, 5500)
+})
+
+test('LPU aliases and vacancy filters return only nearby Phagwara listings', async () => {
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  const search = (query, filters) => searchRooms(body, { ...initialFilters, search: query, ...filters })
+  for (const query of ['LPU', 'L.P.U.', 'Lovely Professional University', 'PGs near LPU Phagwara',
+    'Lovely Professional University, Phagwara, Punjab', 'LPU Punjab']) {
+    const found = search(query)
+    assert.equal(found.title, 'Near Lovely Professional University', query)
+    assert.equal(found.beds, 6)
+    assert.equal(found.open, 3)
+    assert.equal(found.full, 1)
+    assert.deepEqual(found.results.map(room => room.distance), [0.5, 0.9, 1.4, 2.1])
+    assert.ok(found.results.every(room => room.city === 'Phagwara'))
+    assert.equal(found.suggestions[0].name, 'Lovely Professional University')
+  }
+  assert.deepEqual(search('LPU', { availability: 'Full only' }).results.map(r => r.name), ['Amber Lane Rooms'])
+  assert.deepEqual(search('vacant rooms near LPU', { distance: '1' }).results.map(r => r.name), ['Neem Court PG'])
+  assert.deepEqual(search('LPU', { budget: '6000', meals: true }).results.map(r => r.name), ['Gulmohar PG'])
+  assert.equal(search('LPU', { gender: 'Girls', sharing: 'Single' }).beds, 1)
+})
+
+test('city, locality and Near me searches separate Phagwara from Bengaluru', async () => {
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  const search = query => searchRooms(body, { ...initialFilters, search: query })
+  assert.equal(search('Phagwara').total, 4)
+  assert.equal(search('Phagwara').related[0].name, 'Lovely Professional University')
+  assert.equal(search('Law Gate').full, 1)
+  assert.equal(search('PGs in Law Gate near LPU').total, 2)
+  assert.equal(search('LP').suggestions[0].name, 'Lovely Professional University')
+  assert.equal(search('Maheru').beds, 4)
+  assert.equal(search('Gulmohar PG').related[0].name, 'Lovely Professional University')
+  assert.equal(search('Bangalore').total, 9)
+  assert.ok(search('Bengaluru').results.every(room => room.city === 'Bengaluru'))
+  assert.equal(search('LPU Bengaluru').total, 0)
+  const nearby = searchRooms(body, { ...initialFilters, distance: '1',
+    origin: { latitude: 31.25492, longitude: 75.70462 } })
+  assert.deepEqual(nearby.related.map(c => c.name), ['Lovely Professional University'])
+  assert.equal(nearby.beds, 2)
+  assert.equal(nearby.full, 1)
+})
+
+test('owners can add an LPU listing, mark it full and find it without a map pin', async () => {
+  const owner = request.agent(app)
+  const fields = { ...example, college: 'LPU', area: 'Maheru', city: 'Phagwara' }
+  const { body: room } = await owner.post('/api/rooms').send(fields).expect(201)
+  const path = '/api/rooms/' + room._id
+  await seedRooms(connection.db)
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  const listing = body.find(item => item._id === room._id)
+  assert.equal(listing.city, 'Phagwara')
+  assert.equal(searchRooms([listing], { ...initialFilters, search: 'Lovely Professional University' }).beds, 1)
+  assert.equal(searchRooms([listing], { ...initialFilters, search: 'Bengaluru' }).total, 0)
+  const { body: full } = await owner.put(path).send({ ...fields, available: 0, version: room.version }).expect(200)
+  const found = searchRooms([full], { ...initialFilters, search: 'vacant rooms near LPU' })
+  assert.equal(found.full, 1)
+  assert.equal(found.results.length, 0)
+  await owner.delete(path).send({ version: full.version }).expect(204)
 })
 
 test('campus searches combine named distances and nearby map pins without changing owner data', async () => {
@@ -113,7 +174,7 @@ test('full listings are distinguishable from no matches, including legacy data w
 test('invalid payloads, malformed JSON and IDs return structured errors without writes', async () => {
   const rooms = connection.db.collection('rooms')
   const initialCount = await rooms.countDocuments()
-  for (const bad of [{ rent: -1 }, { name: ' ' }, { email: 'bad' }, { available: 1.5 }, { owner: 'forged' },
+  for (const bad of [{ rent: -1 }, { name: ' ' }, { city: '  ' }, { email: 'bad' }, { available: 1.5 }, { owner: 'forged' },
     { location: { latitude: 91, longitude: 0 } }, { location: { latitude: 10 } }]) {
     const result = await request(app).post('/api/rooms').send({ ...example, ...bad }).expect(400)
     assert.ok(result.body.error)

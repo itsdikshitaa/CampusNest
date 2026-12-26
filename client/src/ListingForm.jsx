@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import { genders, sharingTypes, preparePhoto, request } from './rooms.js'
+import { campusForName, campuses, roomCity } from './search.js'
 
 const fields = [
   ['name', 'Property name', 'text'],
-  ['area', 'Locality in Bengaluru', 'text'],
-  ['college', 'Nearest college', 'text'],
+  ['area', 'Locality', 'text'],
   ['distance', 'Distance (km)', 'number', 0, 100, 'any'],
   ['rent', 'Monthly rent per bed (₹)', 'number', 1, 1000000],
   ['deposit', 'Deposit (₹)', 'number', 0, 10000000],
@@ -12,10 +12,11 @@ const fields = [
   ['email', 'Public contact email', 'email']
 ]
 
-export default function ListingForm({ room, onComplete, onClose }) {
+export default function ListingForm({ room, campus, onComplete, onClose }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [city, setCity] = useState(() => room ? roomCity(room) : campus?.city || '')
   const path = room ? '/' + room._id : ''
 
   async function remove() {
@@ -36,6 +37,7 @@ export default function ListingForm({ room, onComplete, onClose }) {
     setError('')
     try {
       const data = Object.fromEntries(form)
+      data.college = campusForName(data.college)?.name || data.college
       for (const [name, , type] of fields) {
         if (type === 'number') data[name] = Number(data[name])
       }
@@ -73,6 +75,21 @@ export default function ListingForm({ room, onComplete, onClose }) {
     <h2 id="dialog-title">{room ? 'Edit listing' : 'List a room'}</h2>
     <p>Manage this listing from this browser. Set beds to 0 when full.</p>
     <fieldset className="form-grid" disabled={busy}>
+      <label>Nearest college
+        <input name="college" list="campus-names" required minLength={2} maxLength={70}
+          placeholder="e.g. LPU" defaultValue={room?.college || campus?.name}
+          onChange={event => {
+            const matched = campusForName(event.target.value)
+            if (matched) setCity(matched.city)
+          }} />
+        <datalist id="campus-names">
+          {campuses.map(item => <option key={item.name} value={item.name}>{item.city}</option>)}
+        </datalist>
+      </label>
+      <label>City
+        <input name="city" required minLength={2} maxLength={70} value={city}
+          placeholder="e.g. Phagwara" onChange={event => setCity(event.target.value)} />
+      </label>
       {fields.map(([name, title, type, min, max, step]) =>
         <label key={name}>{title}
           <input name={name} type={type} defaultValue={room?.[name]} required

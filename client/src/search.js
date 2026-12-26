@@ -1,12 +1,16 @@
 // Demo campus reference points. Owner-entered distances take priority for the named campus.
-const campusPins = [
-  ['Christ University', 12.9344, 77.6059],
-  ['Mount Carmel College', 12.9939, 77.5843],
-  ['Jain University', 12.9187, 77.5968],
-  ['St Joseph’s University', 12.9623, 77.5984]
+export const campuses = [
+  { name: 'Lovely Professional University', shortName: 'LPU', city: 'Phagwara', latitude: 31.25492, longitude: 75.70462 },
+  { name: 'Christ University', city: 'Bengaluru', latitude: 12.9344, longitude: 77.6059 },
+  { name: 'Mount Carmel College', city: 'Bengaluru', latitude: 12.9939, longitude: 77.5843 },
+  { name: 'Jain University', city: 'Bengaluru', latitude: 12.9187, longitude: 77.5968 },
+  { name: 'St Joseph’s University', city: 'Bengaluru', latitude: 12.9623, longitude: 77.5984 }
 ]
 
 const aliases = new Map([
+  ['lpu', 'lovely professional university'], ['lpu university', 'lovely professional university'],
+  ['lpu jalandhar', 'lovely professional university'], ['lovely professional university lpu', 'lovely professional university'],
+  ['lawgate', 'law gate'], ['meheru', 'maheru'],
   ['mcc', 'mount carmel college'], ['sju', 'st josephs university'],
   ['st joseph university', 'st josephs university'], ['christ college', 'christ university'],
   ['bangalore', 'bengaluru'], ['blr', 'bengaluru']
@@ -14,19 +18,32 @@ const aliases = new Map([
 
 function normalize(value) {
   const text = value.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim().replace(/\bs g\b/g, 'sg').replace(/\bsaint\b/g, 'st')
+    .trim().replace(/\bs g\b/g, 'sg').replace(/\bsaint\b/g, 'st').replace(/\bl p u\b/g, 'lpu')
   return aliases.get(text) || text
+}
+
+const knownCampuses = new Map(campuses.map(campus => [normalize(campus.name), campus]))
+
+export function campusForName(name) {
+  return knownCampuses.get(normalize(name))
+}
+
+export function roomCity(room) {
+  return room.city || campusForName(room.college)?.city || ''
 }
 
 function searchTerms(text) {
   const normalized = normalize(text)
   const place = normalized.replace(/\b(?:with\s+)?(?:available|vacant|vacancy|vacancies|availability)\b/g, '')
-  const query = normalize(place
+  const words = place
     .trim().replace(/\s+/g, ' ')
     .replace(/^(?:(?:pgs?|rooms?|beds?|hostels?|in|near|around|at|for)\s+)+/, '')
-    .replace(/\s+(?:in )?(?:bangalore|bengaluru|blr)$/, '')
-    .replace(/\s+(?:pgs?|rooms|beds)$/, ''))
-  return { query, wantsVacancy: place !== normalized }
+    .replace(/\s+(?:pgs?|rooms|beds)$/, '')
+  const citySuffix = words.match(/\s+(?:in )?(bangalore|bengaluru|blr|phagwara|punjab)(?: punjab)?$/)
+  const city = citySuffix && normalize(citySuffix[1] === 'punjab' ? 'phagwara' : citySuffix[1])
+  const location = citySuffix ? words.slice(0, citySuffix.index) : words
+  const query = normalize(location.replace(/\s+(?:in|near|around)\s+/g, ' '))
+  return { query, city, wantsVacancy: place !== normalized }
 }
 
 function matches(text, query) {
@@ -53,16 +70,17 @@ function directory(rooms, field) {
   const entries = new Map()
   // A mapped campus remains a search origin even if all nearby PGs name another college.
   if (field === 'college') {
-    for (const [name, latitude, longitude] of campusPins) {
+    for (const { name, city, latitude, longitude } of campuses) {
       const key = normalize(name)
-      entries.set(key, { key, name, location: { latitude, longitude }, field })
+      entries.set(key, { key, name, city, location: { latitude, longitude }, field })
     }
   }
   for (const room of rooms) {
-    const name = room[field]
+    const name = field === 'city' ? roomCity(room) : room[field]
+    if (!name) continue
     const key = normalize(name)
     if (entries.has(key)) continue
-    entries.set(key, { key, name, location: null, field })
+    entries.set(key, { key, name, city: roomCity(room), location: null, field })
   }
   return [...entries.values()]
 }
@@ -142,7 +160,9 @@ function nearbyColleges(colleges, origin, matchesQuery, radius) {
 // Keep places discoverable even if a budget or room filter rules out every bed.
 function placeSuggestions({ colleges, areas, eligible, results, query, radius, filters }) {
   const suggestions = []
-  for (const college of colleges.filter(c => matches(c.name, query)).slice(0, 4)) {
+  const matchingColleges = colleges.filter(c => matches(c.name, query) || matches(c.city, query)
+    || campusForName(c.name)?.shortName?.toLowerCase().startsWith(query))
+  for (const college of matchingColleges.slice(0, 5)) {
     const local = withinRadius(eligible, null, college, radius)
     const detail = local.length ? vacancyText(bedCount(local)) : 'No matches'
     suggestions.push({ ...college, detail: detail + ' within ' + radius + ' km' })
@@ -161,28 +181,33 @@ function placeSuggestions({ colleges, areas, eligible, results, query, radius, f
 }
 
 export function searchRooms(rooms, filters, sort) {
-  const { query, wantsVacancy } = searchTerms(filters.search)
-  const colleges = directory(rooms, 'college')
-  const areas = directory(rooms, 'area')
-  const entries = [...colleges, ...areas, ...directory(rooms, 'name')]
+  const { query, city, wantsVacancy } = searchTerms(filters.search)
+  const local = city ? rooms.filter(room => normalize(roomCity(room)) === city) : rooms
+  const colleges = directory(local, 'college').filter(c => !city || normalize(c.city) === city)
+  const areas = directory(local, 'area')
+  const entries = [...colleges, ...directory(local, 'city'), ...areas, ...directory(local, 'name')]
   const target = findTarget(entries, query, filters)
   const campus = target?.field === 'college' ? target : null
   const nearby = Boolean(campus || filters.origin)
   const radius = Number(filters.distance || 3)
-  const eligible = rooms.filter(room => matchesFilters(room, filters))
+  const eligible = local.filter(room => matchesFilters(room, filters))
   let matchesQuery
   let title = 'Rooms & PGs'
   if (nearby) {
     title = campus ? 'Near ' + campus.name : 'Near you'
     matchesQuery = withinRadius(eligible, filters.origin, campus, radius)
   } else {
-    if (target?.field === 'area') title = 'In ' + target.name
+    if (target?.field === 'area' || target?.field === 'city') title = 'In ' + target.name
     if (target?.field === 'name') title = target.name
     matchesQuery = eligible.filter(room => {
       if (filters.distance && room.distance > radius) return false
+      if (target?.field === 'city') return normalize(roomCity(room)) === target.key
       if (target) return normalize(room[target.field]) === target.key
-      if (!query || ['bengaluru', 'pg', 'pgs', 'room', 'rooms', 'bed', 'beds', 'hostel', 'hostels'].includes(query)) return true
-      return matches([room.name, room.area, room.college, 'Bengaluru'].join(' '), query)
+      if (!query || ['pg', 'pgs', 'room', 'rooms', 'bed', 'beds', 'hostel', 'hostels'].includes(query)) return true
+      const cityName = roomCity(room)
+      const region = normalize(cityName) === 'phagwara' ? 'Punjab' : ''
+      const known = campusForName(room.college)
+      return matches([room.name, room.area, known?.name || room.college, known?.shortName, cityName, region].join(' '), query)
     })
   }
 
@@ -200,7 +225,7 @@ export function searchRooms(rooms, filters, sort) {
     colleges: filters.origin ? related : colleges, areas, eligible, results, query, radius, filters
   })
   return {
-    results, suggestions, related, title, nearby, radius, availability, wantsVacancy,
+    results, suggestions, related, title, nearby, radius, availability, wantsVacancy, campus,
     total: matchesQuery.length, beds: bedCount(vacancies), open: vacancies.length,
     full: matchesQuery.length - vacancies.length
   }

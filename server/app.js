@@ -9,6 +9,7 @@ const version = z.number().int().positive()
 const roomSchema = z.strictObject({
   name: label,
   area: label,
+  city: label.optional(),
   college: label,
   distance: z.number().min(0).max(100),
   location: z.strictObject({

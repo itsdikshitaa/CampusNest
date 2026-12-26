@@ -2,7 +2,7 @@ import React from 'react'
 import { ArrowUpDown, BedDouble, ChevronDown, Heart, ImageIcon, IndianRupee, MapPin, UsersRound, Utensils, Footprints, GraduationCap, DoorOpen } from 'lucide-react'
 import { genders, sharingTypes, money, initialFilters } from './rooms.js'
 import LocationSearch from './LocationSearch.jsx'
-import { formatKm, vacancyText } from './search.js'
+import { campusForName, formatKm, roomCity, vacancyText } from './search.js'
 
 function Choice({ icon: Icon, label, value, options, onChange, display = String, fallback = label }) {
   return <label className={'choice' + (value ? ' selected' : '')}>
@@ -54,12 +54,14 @@ export function RoomPhoto({ room }) {
 }
 
 export function RoomInfo({ room }) {
+  const campus = room.reference || room.college
   return <div className="info">
     <div className="title-row">
       <h3>{room.name}</h3>
       <strong>{money(room.rent)}<small> /mo</small></strong>
     </div>
-    <p><MapPin size={15} />{room.area}<span>·</span>{formatKm(room.distance)} from {room.reference || room.college}</p>
+    <p><MapPin size={15} />{[room.area, roomCity(room)].filter(Boolean).join(', ')}
+      <span>·</span>{formatKm(room.distance)} from {campusForName(campus)?.shortName || campus}</p>
     <div className="features">
       <span><BedDouble size={16} /> {room.sharing}{room.sharing === 'Single' ? ' room' : ' sharing'}</span>
       <span><Utensils size={15} />{room.meals ? 'Meals included' : 'No meals'}</span>
@@ -71,7 +73,7 @@ export function RoomCard({ room, saved, toggle, open }) {
   return <article>
     <div className="card-image">
       <RoomPhoto room={room} />
-      <span className="badge">{room.gender}</span>
+      <span className="badge">{room.gender}{room.sample ? ' · Demo' : ''}</span>
       <span className={'vacancy' + (room.available ? '' : ' full')}>{vacancyText(room.available)}</span>
     </div>
     <RoomInfo room={room} />
@@ -87,7 +89,7 @@ export function Details({ room, match, saved, toggle, edit }) {
     <RoomPhoto room={room} />
     <div className="panel details">
       <h2 id="dialog-title">{room.name}</h2>
-      <p><GraduationCap size={18} /> {room.area} · {room.distance} km from {room.college}</p>
+      <p><GraduationCap size={18} /> {[room.area, roomCity(room)].filter(Boolean).join(', ')} · {room.distance} km from {room.college}</p>
       {match?.reference && match.reference !== room.college &&
         <p>{formatKm(match.distance)} from {match.reference} in a straight line</p>}
       <dl>
@@ -99,8 +101,9 @@ export function Details({ room, match, saved, toggle, edit }) {
         <div><dt>Last updated</dt><dd>{new Date(room.updatedAt).toLocaleDateString('en-IN')}</dd></div>
       </dl>
       <p>{room.description}</p>
-      {room.sample ? <p>Demo listing · Sample contact only</p> : <p>Contact the owner</p>}
-      <a href={'mailto:' + room.email}>{room.email}</a>
+      {room.sample
+        ? <p>Fictional demo listing. Rent, distance and vacancies are examples.</p>
+        : <><p>Contact the owner</p><a href={'mailto:' + room.email}>{room.email}</a></>}
       <div className="actions">
         <button onClick={toggle}><Heart size={18} fill={saved ? 'currentColor' : 'none'} />{saved ? 'Saved' : 'Save room'}</button>
         {room.mine && <button className="primary" onClick={edit}>Edit listing</button>}

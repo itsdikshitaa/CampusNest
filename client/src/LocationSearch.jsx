@@ -76,7 +76,14 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
 
   return <>
     <section className="hero">
-      <div className="city"><MapPin size={17} /> Bengaluru, India
+      <div className="city" role="group" aria-label="Quick searches">
+        <MapPin size={17} />
+        <button className="shortcut" onClick={() => choose({ name: 'Bengaluru', field: 'city' })}>
+          Bengaluru
+        </button>
+        <button className="shortcut" onClick={() => choose({ name: 'LPU', field: 'college' })}>
+          LPU, Phagwara
+        </button>
         <button className="locate" aria-pressed={Boolean(filters.origin)} disabled={locating}
           onClick={filters.origin ? () => changeSearch('') : locate}>
           <LocateFixed size={16} /> {locating ? 'Locating…' : filters.origin ? 'Clear location' : 'Near me'}
@@ -108,7 +115,7 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
               aria-selected={active === index} onMouseDown={event => event.preventDefault()}
               onClick={() => choose(item)}>
               <Icon size={19} />
-              <div><b>{item.name}</b><small>{item.detail}</small></div>
+              <div><b>{item.name}</b><small>{item.field === 'college' && item.city && item.city + ' · '}{item.detail}</small></div>
               <span>{{ area: 'Area', college: 'College', name: 'PG' }[item.field]}</span>
             </div>
           })}

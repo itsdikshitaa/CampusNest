@@ -66,7 +66,10 @@ main { padding: 28px 0 64px }
   mask-image: linear-gradient(to right, transparent, #000 40%);
 }
 .city, .info p, .features span, .sort, .details p:first-of-type { display: flex; align-items: center; gap: 7px }
-.city { color: var(--green); font-weight: 650 }
+.city { color: var(--green); font-weight: 650; flex-wrap: wrap }
+.shortcut { background: transparent; padding: 4px 0; font-weight: 700 }
+.shortcut + .shortcut { margin-left: 5px; padding-left: 12px; border-left: 1px solid #adcbbb }
+.shortcut:hover { text-decoration: underline; text-underline-offset: 3px }
 .locate { border-left: 1px solid #adcbbb; margin-left: 6px; padding-left: 13px; color: var(--ink); background: transparent }
 .locate:hover { text-decoration: underline }
 .hero > * { position: relative }
@@ -255,6 +258,9 @@ dd { font-weight: 600 }
   .form-grid label { font-size: 13px }
 }
 @media (max-width: 390px) {
+  .city { font-size: 12px; gap: 4px }
+  .shortcut + .shortcut, .locate { padding-left: 7px; margin-left: 3px }
+  .locate { gap: 4px }
   nav button { gap: 4px; font-size: 13px }
   .hero::before { mask-image: linear-gradient(to right, transparent 29%, #000 76%) }
   .logo { font-size: 20px }

@@ -6,7 +6,7 @@ import '@fontsource/dm-serif-display/latin-400.css'
 import '@fontsource/dm-serif-display/latin-400-italic.css'
 import './style.css'
 import { initialFilters, request } from './rooms.js'
-import { searchRooms, selectRooms } from './search.js'
+import { campusForName, searchRooms, selectRooms } from './search.js'
 import { SearchPanel, Sort, RoomCard, Details } from './Browse.jsx'
 import ListingForm from './ListingForm.jsx'
 
@@ -62,7 +62,10 @@ function App() {
   const [rooms, setRooms] = useState([])
   const [status, setStatus] = useState('loading')
   const [saved, setSaved] = useState(readSaved)
-  const [filters, setFilters] = useState(initialFilters)
+  const [filters, setFilters] = useState(() => {
+    const search = new URLSearchParams(window.location.search).get('q') || ''
+    return campusForName(search) ? { ...initialFilters, search } : initialFilters
+  })
   const [sort, setSort] = useState('Recommended')
   const [modal, setModal] = useState(null)
   const [storageError, setStorageError] = useState(false)
@@ -89,6 +92,13 @@ function App() {
     }
   }
   useEffect(() => { load() }, [])
+  // Keep links to known campuses shareable without putting private locations in the URL.
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    if (campusForName(filters.search)) url.searchParams.set('q', filters.search)
+    else url.searchParams.delete('q')
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url)
+  }, [filters.search])
   useEffect(() => {
     if (status !== 'ready') return
     const refresh = () => { if (!document.hidden) load(true) }
@@ -180,7 +190,7 @@ function App() {
     </main>
     {modal && <Dialog key={modal.type} close={close}>
       {modal.type === 'form'
-        ? <ListingForm room={modal.room} onComplete={complete} onClose={close} />
+        ? <ListingForm room={modal.room} campus={discovery?.campus} onComplete={complete} onClose={close} />
         : currentRoom ? <Details room={currentRoom} match={results.find(room => room._id === currentRoom._id)}
           saved={saved.includes(currentRoom._id)} toggle={() => toggle(currentRoom._id)}
           edit={() => setModal({ type: 'form', room: currentRoom })} />
