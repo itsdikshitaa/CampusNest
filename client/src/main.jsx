@@ -5,8 +5,8 @@ import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource/dm-serif-display/latin-400.css'
 import '@fontsource/dm-serif-display/latin-400-italic.css'
 import './style.css'
-import { initialFilters, request } from './rooms.js'
-import { campusForName, searchRooms, selectRooms } from './search.js'
+import { homeFilters, initialFilters, request } from './rooms.js'
+import { campusForName, distanceKm, searchRooms, selectRooms } from './search.js'
 import { SearchPanel, Sort, RoomCard, Details } from './Browse.jsx'
 import ListingForm from './ListingForm.jsx'
 
@@ -36,10 +36,12 @@ function readSaved() {
 }
 
 function NoMatches({ discovery, filters, setFilters, explore }) {
-  if (discovery.total) return <>
-    <h3>{discovery.open ? 'No full properties' : 'All matching properties are full'}</h3>
-    <button className="primary" onClick={() => setFilters({ ...filters, availability: 'All listings' })}>Show all matches</button>
-  </>
+  if (discovery.total) {
+    return <>
+      <h3>No listings match this filter</h3>
+      <button className="primary" onClick={() => setFilters({ ...filters, availability: 'All listings' })}>Show all matches</button>
+    </>
+  }
 
   const canWiden = discovery.nearby && discovery.radius < 10
   const hasFilters = filters.budget || filters.gender || filters.sharing || filters.meals || (!discovery.nearby && filters.distance)
@@ -61,10 +63,12 @@ function App() {
   const [page, setPage] = useState('Explore')
   const [rooms, setRooms] = useState([])
   const [status, setStatus] = useState('loading')
+  const [userLocation, setUserLocation] = useState(null)
+  const [locationStatus, setLocationStatus] = useState('requesting')
   const [saved, setSaved] = useState(readSaved)
   const [filters, setFilters] = useState(() => {
-    const search = new URLSearchParams(window.location.search).get('q') || ''
-    return campusForName(search) ? { ...initialFilters, search } : initialFilters
+    const search = new URLSearchParams(window.location.search).get('q') || 'LPU'
+    return campusForName(search) ? { ...initialFilters, search, field: 'college' } : homeFilters
   })
   const [sort, setSort] = useState('Recommended')
   const [modal, setModal] = useState(null)
@@ -74,6 +78,8 @@ function App() {
   const discovery = page === 'Explore' ? searchRooms(rooms, filters, sort) : null
   const results = discovery?.results ?? selectRooms(rooms, page, saved, filters, sort)
   const currentRoom = rooms.find(room => room._id === modal?.room?._id)
+  const currentRoomDistance = userLocation && currentRoom?.location
+    ? distanceKm(userLocation, currentRoom.location) : null
   const close = () => setModal(null)
 
   async function load(background = false) {
@@ -92,6 +98,16 @@ function App() {
     }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setLocationStatus('unavailable')
+      return
+    }
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      setUserLocation({ latitude: coords.latitude, longitude: coords.longitude })
+      setLocationStatus('ready')
+    }, () => setLocationStatus('denied'), { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 })
+  }, [])
   // Keep links to known campuses shareable without putting private locations in the URL.
   useEffect(() => {
     const url = new URL(window.location.href)
@@ -134,7 +150,7 @@ function App() {
   }
 
   function explore() {
-    setFilters(initialFilters)
+    setFilters(homeFilters)
     setPage('Explore')
     setSort('Recommended')
   }
@@ -156,17 +172,24 @@ function App() {
     </header>
     <main className="wrap">
       {discovery && <SearchPanel filters={filters} setFilters={setFilters} discovery={discovery}
-        refresh={() => { if (status === 'ready') load(true) }} />}
+        refresh={() => { if (status === 'ready') load(true) }}
+        onLocation={location => { setUserLocation(location); setLocationStatus('ready') }} />}
       <div id="results">
         <div aria-live="polite">
           <h2>{discovery?.title || page}
             {status === 'ready' && <span className="count">{results.length}</span>}
           </h2>
-          {discovery && status === 'ready' && <p className="summary">
-            {discovery.nearby && 'Within ' + discovery.radius + ' km · '}
-            {discovery.beds} {discovery.beds === 1 ? 'bed' : 'beds'} available
-            {discovery.open > 0 && ' across ' + discovery.open + (discovery.open === 1 ? ' property' : ' properties')}
+          {discovery && status === 'ready' && (discovery.open > 0 || discovery.full > 0) && <p className="summary">
+            {discovery.nearby && filters.distance && 'Within ' + discovery.radius + ' km · '}
+            {discovery.open > 0
+              ? discovery.beds + (discovery.beds === 1 ? ' bed' : ' beds') + ' marked available across ' + discovery.open + (discovery.open === 1 ? ' property' : ' properties')
+              : ''}
             {discovery.full > 0 && ' · ' + discovery.full + ' full'}
+          </p>}
+          {discovery && <p className="distance-note">
+            {locationStatus === 'ready' ? 'Distances use sample property pins.'
+              : locationStatus === 'requesting' ? 'Requesting your location…'
+                : 'Enable location to calculate distances.'}
           </p>}
         </div>
         <Sort value={sort} onChange={setSort} nearby={discovery?.nearby} />
@@ -184,14 +207,17 @@ function App() {
         </>}
       </div>}
       <section className="grid" aria-label={page}>
-        {results.map(room => <RoomCard key={room._id} room={room} saved={saved.includes(room._id)}
+        {results.map(room => <RoomCard key={room._id} room={room}
+          distance={userLocation && room.location ? distanceKm(userLocation, room.location) : null}
+          saved={saved.includes(room._id)}
           toggle={() => toggle(room._id)} open={() => setModal({ type: 'details', room })} />)}
       </section>
     </main>
     {modal && <Dialog key={modal.type} close={close}>
       {modal.type === 'form'
         ? <ListingForm room={modal.room} campus={discovery?.campus} onComplete={complete} onClose={close} />
-        : currentRoom ? <Details room={currentRoom} match={results.find(room => room._id === currentRoom._id)}
+        : currentRoom ? <Details room={currentRoom} distance={currentRoomDistance}
+          match={results.find(room => room._id === currentRoom._id)}
           saved={saved.includes(currentRoom._id)} toggle={() => toggle(currentRoom._id)}
           edit={() => setModal({ type: 'form', room: currentRoom })} />
           : <h2 id="dialog-title" className="panel">This listing has been removed.</h2>}

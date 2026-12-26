@@ -6,9 +6,9 @@ CampusNest helps students find rooms and paying guest accommodation near Lovely 
 
 ## Try the LPU search
 
-Select **LPU, Phagwara** or enter **Lovely Professional University**. The demo has four fictional properties in Law Gate and Maheru within 3 km. Three offer six beds in total and one is full. Try **vacant rooms near LPU** with **Within 1 km** to find Neem Court PG. Pick **Full only** to see Amber Lane Rooms. The **List a room** form pre-fills the selected campus and city.
+CampusNest now opens on **LPU, Phagwara**. It includes 33 public LPU-area directory entries, concentrated around Law Gate, Green Valley, Simar Enclave, University View and Maheru. Listings link to public sources and Google Maps area searches. Where sources do not publish current rent or vacancies, those fields are omitted. The browser requests location and calculates each displayed distance locally. These distances use sample property pins, and all cards use sample photos. The nine Bengaluru examples remain fictional demo listings and are available from the **Bengaluru** quick search. The **List a room** form pre-fills the selected campus and city.
 
-The campus is in Phagwara, Punjab. [LPU contact information](https://www.lpu.in/contact-us/contact-us.php). The search uses an approximate campus point from [OpenStreetMap via Mapcarta](https://mapcarta.com/N1406003115). The neighbourhood names reflect the [area around LPU](https://theprint.in/india/education/around-lpu-how-a-rural-backwater-turned-into-a-student-hub-buzzing-with-activity-opportunity/3059441/). Demo prices, properties, pins and vacancies are illustrative.
+The campus is in Phagwara, Punjab. [LPU contact information](https://www.lpu.in/contact-us/contact-us.php). The search uses an approximate campus point from [OpenStreetMap via Mapcarta](https://mapcarta.com/N1406003115). The neighbourhood names reflect the [area around LPU](https://theprint.in/india/education/around-lpu-how-a-rural-backwater-turned-into-a-student-hub-buzzing-with-activity-opportunity/3059441/). Bengaluru demo prices, properties, pins and vacancies are illustrative.
 
 React renders the search and listing forms. A Node.js process serves the frontend and the Express API from one origin. The API uses the MongoDB driver to store listings, photos and ownership information.
 
@@ -39,7 +39,7 @@ The [Render Blueprint](render.yaml) defines one Node.js web service on the free 
 1. In Atlas, create or choose a database user with read and write access to the dedicated `campusnest` database. In the cluster's **Connect** dialog, choose **Drivers and Client Libraries** and copy the Node.js connection string. Insert the database credentials privately and set the path after the host to `/campusnest`. Preserve any query options. Follow MongoDB's [connection string rules](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) for special characters.
 2. Open [Render's Blueprint setup](https://dashboard.render.com/select-repo?type=blueprint), connect the GitHub repository, choose `main` and use the root `render.yaml`. Put the complete Atlas URI in **MONGODB_URI** when prompted. The Blueprint uses `sync: false` to keep this secret out of Git. Review the service plan before deploying. See [Render Blueprints](https://render.com/docs/infrastructure-as-code).
 3. Once the service exists, copy its [outbound IP ranges](https://render.com/docs/outbound-ip-addresses) under **Connect → Outbound** into the [Atlas project IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/). If the first deploy timed out waiting for database access, redeploy after the access list is active.
-4. Check that the public HTTPS homepage loads and `/api/rooms` returns a JSON array. An empty database with `SEED_DEMO=true` starts with 13 examples. Run the walkthrough below to check writes, owner access and vacancy refresh. Only use fictional contact details for a public demo.
+4. Check that the public HTTPS homepage loads and `/api/rooms` returns a JSON array. An empty database with `SEED_DEMO=true` starts with 33 LPU directory entries and nine fictional Bengaluru examples. Run the walkthrough below to check writes, owner access and vacancy refresh. Only use fictional contact details for a public demo.
 
 An existing local database is separate from Atlas. Startup creates the sample listings on Atlas and leaves personal local listings on the original machine.
 
@@ -86,7 +86,7 @@ The browser checks covered filtering, no results, saved rooms across reloads, up
 
 ## Known limitations
 
-- The 13 sample listings, email addresses and distances are fictional. The campus artwork and room photos are AI-generated. Owners supply their own distances and vacancy counts. Five campuses have approximate map pins. Additional colleges are searchable through their listings. Straight-line distances may differ from travel distances.
+- The nine Bengaluru sample listings, their email addresses and distances are fictional. The 33 LPU-area directory entries were checked against public listings on 27 December 2026; they are not owner-verified, and prices, rooms and vacancies can change. Sample PG pins and photos are illustrative. Browser location is used only in client-side distance calculations and is not sent to the server. Additional colleges are searchable through their listings. Straight-line distances may differ from travel distances.
 - Listing management depends on a browser cookie that expires after 90 days. Clearing it loses edit access. Saved IDs live in local storage on that device. There is no account recovery or cross-device sync.
 - This demo allows anyone to publish a listing. A public marketplace would need moderation, abuse prevention and owner verification.
 - Contact emails are public. The app opens the user's email client. It does not manage bookings or send email.

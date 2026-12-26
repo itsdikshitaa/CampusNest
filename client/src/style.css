@@ -97,22 +97,8 @@ main { padding: 28px 0 64px }
 .discovery button:hover { text-decoration: underline }
 .discovery + .filters { margin-top: 14px; margin-bottom: 24px }
 .summary { color: var(--soft); font-size: 14px; margin-top: 4px }
+.distance-note { color: var(--soft); font-size: 13px; margin-top: 5px }
 .card-image { position: relative }
-.vacancy {
-  position: absolute;
-  bottom: 12px;
-  left: 14px;
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink);
-  background: #ecfff4;
-  box-shadow: 0 2px 8px #0001;
-}
-.vacancy::before { content: ''; display: inline-block; width: 7px; height: 7px; background: #238055; border-radius: 100%; margin-right: 6px }
-.vacancy.full { background: #fff1e4; color: #7b381d }
-.vacancy.full::before { background: #b95624 }
 .empty .clear { background: transparent; margin-left: 10px }
 .empty p { margin-top: 6px }
 summary { cursor: pointer; color: var(--green); font-weight: 600 }
@@ -158,8 +144,7 @@ article:hover { box-shadow: 0 6px 20px #122b2515 }
 article:hover img { transform: scale(1.025) }
 .open-card { position: absolute; inset: 0; width: 100%; height: 100%; background: transparent }
 article:has(.open-card:focus-visible) { outline: 3px solid var(--green) }
-.badge, .heart, .close { position: absolute; background: white; box-shadow: 0 1px 6px #0001 }
-.badge { left: 14px; top: 15px; padding: 5px 12px; border-radius: 20px; font-weight: 650; font-size: 13px }
+.heart, .close { position: absolute; background: white; box-shadow: 0 1px 6px #0001 }
 .heart, .close { right: 14px; top: 13px; border-radius: 50%; height: 35px; width: 35px }
 .heart[aria-pressed=true], .heart:hover { color: #c94950 }
 .info { padding: 17px 18px 18px }
@@ -179,6 +164,9 @@ dialog::backdrop { background: #0b231e80 }
 .panel { padding: 26px; overflow-wrap: anywhere }
 .panel h2 { margin-right: 24px }
 .panel p { font-size: 14px; color: var(--soft); margin: 10px 0; white-space: pre-line }
+.source-links { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px }
+.source-links a { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 650; text-decoration: none }
+.source-links a:hover { text-decoration: underline; text-underline-offset: 3px }
 dl, .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding: 0; border: none }
 dl { padding: 16px; background: #f6f8f6; border-radius: 12px }
 dt { color: var(--soft); font-size: 13px; margin-bottom: 3px }

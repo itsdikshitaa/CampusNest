@@ -4,7 +4,7 @@ import { formatKm } from './search.js'
 
 const icons = { college: GraduationCap, area: MapPin, name: Building2 }
 
-export default function LocationSearch({ filters, setFilters, discovery, refresh }) {
+export default function LocationSearch({ filters, setFilters, discovery, refresh, onLocation }) {
   const [expanded, setExpanded] = useState(false)
   const [active, setActive] = useState(-1)
   const [locating, setLocating] = useState(false)
@@ -69,7 +69,9 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
     if (!navigator.geolocation) return failed()
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       if (id !== locationRequest.current) return
-      changeSearch('', '', { latitude: coords.latitude, longitude: coords.longitude })
+      const location = { latitude: coords.latitude, longitude: coords.longitude }
+      onLocation(location)
+      changeSearch('', '', location)
       showResults()
     }, failed, { timeout: 10000, maximumAge: 60000 })
   }
@@ -78,11 +80,11 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
     <section className="hero">
       <div className="city" role="group" aria-label="Quick searches">
         <MapPin size={17} />
-        <button className="shortcut" onClick={() => choose({ name: 'Bengaluru', field: 'city' })}>
-          Bengaluru
-        </button>
         <button className="shortcut" onClick={() => choose({ name: 'LPU', field: 'college' })}>
           LPU, Phagwara
+        </button>
+        <button className="shortcut" onClick={() => choose({ name: 'Bengaluru', field: 'city' })}>
+          Bengaluru
         </button>
         <button className="locate" aria-pressed={Boolean(filters.origin)} disabled={locating}
           onClick={filters.origin ? () => changeSearch('') : locate}>
@@ -115,7 +117,8 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
               aria-selected={active === index} onMouseDown={event => event.preventDefault()}
               onClick={() => choose(item)}>
               <Icon size={19} />
-              <div><b>{item.name}</b><small>{item.field === 'college' && item.city && item.city + ' · '}{item.detail}</small></div>
+              <div><b>{item.name}</b>{(item.field === 'college' && item.city || item.detail) &&
+                <small>{[item.field === 'college' && item.city, item.detail].filter(Boolean).join(' · ')}</small>}</div>
               <span>{{ area: 'Area', college: 'College', name: 'PG' }[item.field]}</span>
             </div>
           })}

@@ -41,7 +41,8 @@ function identifyBrowser(req, res, next) {
 }
 
 function publicRoom({ owner, photo, ...room }, viewer) {
-  const image = room.sample ? '/images/room-' + room.sample + '.webp' : null
+  const image = room.demoImage ? '/images/room-' + room.demoImage + '.webp'
+    : room.sample ? '/images/room-' + room.sample + '.webp' : '/images/room-10.webp'
   const photoUrl = '/api/rooms/' + room._id + '/photo?v=' + room.version
   return { ...room, mine: owner === viewer, image: room.hasPhoto ? photoUrl : image }
 }

@@ -1,10 +1,12 @@
-export const money = value => '₹' + value.toLocaleString('en-IN')
+export const money = value => value == null ? 'Not listed' : '₹' + value.toLocaleString('en-IN')
 export const sharingTypes = ['Single', 'Double', 'Triple']
 export const genders = ['Girls', 'Boys', 'Co-ed']
 export const initialFilters = {
   search: '', field: '', origin: null, budget: '', sharing: '', gender: '',
   meals: false, distance: '', availability: ''
 }
+
+export const homeFilters = { ...initialFilters, search: 'LPU', field: 'college' }
 
 export async function request(path = '', method = 'GET', body) {
   const response = await fetch('/api/rooms' + path, {
