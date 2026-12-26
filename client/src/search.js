@@ -1,10 +1,10 @@
 // Demo campus reference points. Owner-entered distances take priority for the named campus.
-const campusPins = {
-  'christ university': [12.9344, 77.6059],
-  'mount carmel college': [12.9939, 77.5843],
-  'jain university': [12.9187, 77.5968],
-  'st josephs university': [12.9623, 77.5984]
-}
+const campusPins = [
+  ['Christ University', 12.9344, 77.6059],
+  ['Mount Carmel College', 12.9939, 77.5843],
+  ['Jain University', 12.9187, 77.5968],
+  ['St Joseph’s University', 12.9623, 77.5984]
+]
 
 const aliases = new Map([
   ['mcc', 'mount carmel college'], ['sju', 'st josephs university'],
@@ -19,10 +19,14 @@ function normalize(value) {
 }
 
 function searchTerms(text) {
-  return normalize(normalize(text)
-    .replace(/^(?:(?:pgs?|rooms?|hostels?|vacancies|in|near|around|at|for)\s+)+/, '')
+  const normalized = normalize(text)
+  const place = normalized.replace(/\b(?:with\s+)?(?:available|vacant|vacancy|vacancies|availability)\b/g, '')
+  const query = normalize(place
+    .trim().replace(/\s+/g, ' ')
+    .replace(/^(?:(?:pgs?|rooms?|beds?|hostels?|in|near|around|at|for)\s+)+/, '')
     .replace(/\s+(?:in )?(?:bangalore|bengaluru|blr)$/, '')
-    .replace(/\s+(?:pgs?|rooms|vacancies)$/, ''))
+    .replace(/\s+(?:pgs?|rooms|beds)$/, ''))
+  return { query, wantsVacancy: place !== normalized }
 }
 
 function matches(text, query) {
@@ -47,13 +51,18 @@ function campusDistance(room, campus) {
 
 function directory(rooms, field) {
   const entries = new Map()
+  // A mapped campus remains a search origin even if all nearby PGs name another college.
+  if (field === 'college') {
+    for (const [name, latitude, longitude] of campusPins) {
+      const key = normalize(name)
+      entries.set(key, { key, name, location: { latitude, longitude }, field })
+    }
+  }
   for (const room of rooms) {
     const name = room[field]
     const key = normalize(name)
     if (entries.has(key)) continue
-    const pin = field === 'college' && campusPins[key]
-    const location = pin ? { latitude: pin[0], longitude: pin[1] } : null
-    entries.set(key, { key, name, location, field })
+    entries.set(key, { key, name, location: null, field })
   }
   return [...entries.values()]
 }
@@ -138,7 +147,8 @@ function placeSuggestions({ colleges, areas, eligible, results, query, radius, f
     const detail = local.length ? vacancyText(bedCount(local)) : 'No matches'
     suggestions.push({ ...college, detail: detail + ' within ' + radius + ' km' })
   }
-  for (const area of areas.filter(a => matches(a.name, query)).slice(0, 3)) {
+  const matchingAreas = filters.origin ? [] : areas.filter(a => matches(a.name, query)).slice(0, 3)
+  for (const area of matchingAreas) {
     const local = eligible.filter(room => normalize(room.area) === area.key && (!filters.distance || room.distance <= radius))
     suggestions.push({ ...area, detail: local.length ? vacancyText(bedCount(local)) : 'No matches' })
   }
@@ -151,7 +161,7 @@ function placeSuggestions({ colleges, areas, eligible, results, query, radius, f
 }
 
 export function searchRooms(rooms, filters, sort) {
-  const query = searchTerms(filters.search)
+  const { query, wantsVacancy } = searchTerms(filters.search)
   const colleges = directory(rooms, 'college')
   const areas = directory(rooms, 'area')
   const entries = [...colleges, ...areas, ...directory(rooms, 'name')]
@@ -171,13 +181,14 @@ export function searchRooms(rooms, filters, sort) {
     matchesQuery = eligible.filter(room => {
       if (filters.distance && room.distance > radius) return false
       if (target) return normalize(room[target.field]) === target.key
-      if (!query || ['bengaluru', 'pg', 'pgs', 'rooms'].includes(query)) return true
+      if (!query || ['bengaluru', 'pg', 'pgs', 'room', 'rooms', 'bed', 'beds', 'hostel', 'hostels'].includes(query)) return true
       return matches([room.name, room.area, room.college, 'Bengaluru'].join(' '), query)
     })
   }
 
   const vacancies = matchesQuery.filter(room => room.available > 0)
-  const availability = filters.availability || (nearby || query ? 'All listings' : 'Available only')
+  const includeFull = (nearby || query) && !wantsVacancy
+  const availability = filters.availability || (includeFull ? 'All listings' : 'Available only')
   let results = matchesQuery
   if (availability === 'Available only') results = vacancies
   if (availability === 'Full only') results = matchesQuery.filter(room => !room.available)
@@ -185,9 +196,11 @@ export function searchRooms(rooms, filters, sort) {
 
   const related = !campus && (query || filters.origin)
     ? nearbyColleges(colleges, filters.origin, matchesQuery, radius) : []
-  const suggestions = placeSuggestions({ colleges, areas, eligible, results, query, radius, filters })
+  const suggestions = placeSuggestions({
+    colleges: filters.origin ? related : colleges, areas, eligible, results, query, radius, filters
+  })
   return {
-    results, suggestions, related, title, nearby, radius, availability,
+    results, suggestions, related, title, nearby, radius, availability, wantsVacancy,
     total: matchesQuery.length, beds: bedCount(vacancies), open: vacancies.length,
     full: matchesQuery.length - vacancies.length
   }

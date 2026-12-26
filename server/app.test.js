@@ -61,8 +61,38 @@ test('area, PG, location and alias searches show the relevant colleges and vacan
   assert.equal(search('unknown locality').total, 0)
   const local = search('', { origin: { latitude: 12.9344, longitude: 77.6059 }, distance: '1' })
   assert.equal(local.related[0].name, 'Christ University')
+  assert.deepEqual(local.suggestions.filter(item => item.field === 'college').map(item => item.name), ['Christ University'])
   assert.equal(local.results[0].reference, 'you')
   assert.equal(local.beds, 3)
+})
+
+test('vacancy phrases show open beds and keep fully occupied properties in the summary', () => {
+  const rooms = [example, { ...example, name: 'Lotus Annex', available: 0 }]
+  for (const search of ['vacant rooms near Christ University', 'available PGs near Christ College',
+    'Christ University PGs with vacancies', 'rooms available in SG Palya']) {
+    const matches = searchRooms(rooms, { ...initialFilters, search })
+    assert.deepEqual(matches.results.map(room => room.name), ['Lotus House'], search)
+    assert.equal(matches.beds, 1)
+    assert.equal(matches.full, 1)
+  }
+  const filters = { ...initialFilters, search: 'Lotus Annex vacancy' }
+  const full = searchRooms(rooms, filters)
+  assert.equal(full.results.length, 0)
+  assert.equal(full.full, 1)
+  assert.equal(searchRooms(rooms, { ...filters, availability: 'All listings' }).results[0].available, 0)
+  assert.equal(searchRooms(rooms, { ...initialFilters, search: 'Christ University' }).results.length, 2)
+})
+
+test('a mapped campus remains searchable when no listing names it as the nearest college', () => {
+  const room = { ...example, college: 'Jain University', location: { latitude: 12.934, longitude: 77.606 } }
+  const filters = { ...initialFilters, search: 'Christ University', distance: '1' }
+  const nearby = searchRooms([room], filters)
+  assert.equal(nearby.title, 'Near Christ University')
+  assert.equal(nearby.beds, 1)
+  assert.ok(nearby.results[0].distance < 0.1)
+  assert.equal(nearby.results[0].college, 'Jain University')
+  assert.equal(searchRooms([{ ...room, location: null }], filters).total, 0)
+  assert.equal(searchRooms([], filters).suggestions[0].detail, 'No matches within 1 km')
 })
 
 test('full listings are distinguishable from no matches, including legacy data with no map pin', () => {
@@ -118,6 +148,21 @@ test('only the creating browser can edit and delete, and stale writes fail', asy
   assert.equal(await connection.db.collection('rooms').findOne({ name: example.name }), null)
 })
 
+test('two concurrent owner edits on the same version can only change a listing once', async () => {
+  const owner = request.agent(app)
+  const { body: room } = await owner.post('/api/rooms').send(example).expect(201)
+  const path = '/api/rooms/' + room._id
+  const edits = await Promise.all([0, 2].map(available =>
+    owner.put(path).send({ ...example, available, version: room.version })))
+  assert.deepEqual(edits.map(edit => edit.status).sort(), [200, 409])
+  const winner = edits.find(edit => edit.status === 200).body
+  const { body } = await owner.get('/api/rooms').expect(200)
+  const stored = body.find(item => item._id === room._id)
+  assert.equal(stored.available, winner.available)
+  assert.equal(stored.version, room.version + 1)
+  await owner.delete(path).send({ version: stored.version }).expect(204)
+})
+
 test('database failures return a usable message without connection details', async () => {
   const offline = createApp({ collection: () => ({
     find() { throw new Error('private connection details') }
@@ -139,9 +184,15 @@ test('the same browser can manage its listing after MongoDB restarts', async t =
   const second = await connectDatabase({ dataPath })
   try {
     const cookie = created.headers['set-cookie'][0].split(';')[0]
-    const response = await request(createApp(second.db)).get('/api/rooms').set('Cookie', cookie).expect(200)
+    const reopened = request(createApp(second.db))
+    const response = await reopened.get('/api/rooms').set('Cookie', cookie).expect(200)
     assert.equal(response.body[0]._id, created.body._id)
     assert.equal(response.body[0].mine, true)
+    await reopened.put('/api/rooms/' + created.body._id).set('Cookie', cookie)
+      .send({ ...example, available: 0, version: created.body.version }).expect(200)
+    const updated = await second.db.collection('rooms').findOne({ name: example.name })
+    assert.equal(updated.available, 0)
+    assert.equal(updated.version, created.body.version + 1)
   } finally {
     await second.close()
   }

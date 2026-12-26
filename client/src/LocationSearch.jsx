@@ -20,12 +20,12 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
   }, [active, visible])
   useEffect(() => () => { locationRequest.current++ }, [])
 
-  function changeSearch(search, field = '', origin = null) {
+  function changeSearch(search, field = '', origin = null, availability = filters.availability) {
     locationRequest.current++
     setLocating(false)
     setError('')
     setActive(-1)
-    setFilters(current => ({ ...current, search, field, origin }))
+    setFilters(current => ({ ...current, search, field, origin, availability }))
   }
 
   function showResults() {
@@ -36,7 +36,9 @@ export default function LocationSearch({ filters, setFilters, discovery, refresh
   }
 
   function choose(item) {
-    changeSearch(item.name, item.field)
+    // The suggested label replaces the typed phrase, including any vacancy request.
+    const availability = discovery.wantsVacancy ? discovery.availability : filters.availability
+    changeSearch(item.name, item.field, null, availability)
     showResults()
   }
 

@@ -2,6 +2,8 @@
 
 CampusNest helps students in Bengaluru find a room or paying guest accommodation near college. A student can check the rent, deposit, meal plan and bed count before contacting the owner. An owner can mark the last bed as taken without deleting the listing.
 
+React renders the search and listing forms. A Node.js process serves the frontend and the Express API from one origin. The API uses the MongoDB driver to store listings, photos and ownership information.
+
 ## Run locally
 
 Use Node.js 22.13+ or Node.js 24 and npm. From the repository root run the following commands.
@@ -22,6 +24,17 @@ npm run build
 npm start
 ```
 
+## Deploy on Render with MongoDB Atlas
+
+The [Render Blueprint](render.yaml) defines one Node.js web service on the free plan in Singapore. Its build runs `npm ci --include=dev && npm run build` and its start command is `npm start`. On Render the server requires a database URI and listens on the assigned port.
+
+1. In Atlas, create or choose a database user with read and write access to the dedicated `campusnest` database. In the cluster's **Connect** dialog, choose **Drivers and Client Libraries** and copy the Node.js connection string. Insert the database credentials privately and set the path after the host to `/campusnest`. Preserve any query options. Follow MongoDB's [connection string rules](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) for special characters.
+2. Open [Render's Blueprint setup](https://dashboard.render.com/select-repo?type=blueprint), connect the GitHub repository, choose `main` and use the root `render.yaml`. Put the complete Atlas URI in **MONGODB_URI** when prompted. The Blueprint uses `sync: false` to keep this secret out of Git. Review the service plan before deploying. See [Render Blueprints](https://render.com/docs/infrastructure-as-code).
+3. Once the service exists, copy its [outbound IP ranges](https://render.com/docs/outbound-ip-addresses) under **Connect → Outbound** into the [Atlas project IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/). If the first deploy timed out waiting for database access, redeploy after the access list is active.
+4. Check that the public HTTPS homepage loads and `/api/rooms` returns a JSON array. An empty database with `SEED_DEMO=true` starts with nine examples. Run the walkthrough below to check writes, owner access and vacancy refresh. Only use fictional contact details for a public demo.
+
+An existing local database is separate from Atlas. Startup creates the sample listings on Atlas and leaves personal local listings on the original machine.
+
 ## Two-minute demo
 
 1. Search for **PGs near Christ University**. The nine sample records give eight available beds at six properties within 3 km. Choose **Within 1 km** to see Maple Residency and Skyline PG with three beds between them. Return to 3 km and choose **Up to ₹8,000** and **Meals included**. Open **Olive House PG** to see the deposit and vacancies.
@@ -33,6 +46,7 @@ npm start
 ## How search works
 
 - Type a college, locality or PG name. Select a suggestion with a click or the arrow keys and Enter. Selecting an area or PG shows college links with the shortest distance from matching listings. For example, try **Koramangala**.
+- Try **vacant rooms near Christ University** or **available PGs in SG Palya**. These phrases select **Available only** by default. Plain college searches include full properties too. Use the availability filter to override either default.
 - Campus and **Near me** searches default to 3 km, nearest first. The radius, budget, room type, gender and meals narrow the matches. The summary counts available beds and full properties across those matches. Availability controls which cards appear.
 - **Near me** uses the browser's location permission on demand. The React app computes distances locally. Each listing can include an optional public map pin. The owner's distance applies to the named campus. Additional campuses and location searches use straight-line distances between pins. Listings without coordinates remain searchable by name, area and the owner's college.
 - Availability refreshes when a search is submitted, when the window regains focus and every 30 seconds while the page is visible.
@@ -58,19 +72,20 @@ The API accepts JSON. Invalid input returns 400, inaccessible or missing listing
 
 ## Verification
 
-Run `npm test`. Tests use disposable databases even when `MONGODB_URI` is set. They cover duplicate seeding, combined filters and sorting, input validation, database writes, stale updates, ownership, deletion, database error handling and immediate restart recovery.
+Run `npm test`. The 11 tests use disposable databases even when `MONGODB_URI` is set. They cover duplicate seeding, combined filters, sorting, vacancy phrases, cross-campus searches, input validation, database writes, competing updates, ownership, deletion, database errors and edits after an immediate restart.
 
 The browser checks covered filtering, no results, saved rooms across reloads, uploading and viewing a photo, publishing, marking a listing full, deleting, and recovering from a failed API request. The layout was checked at widths from 320 to 1440 pixels.
 
 ## Known limitations
 
 - The nine sample listings, email addresses and distances are fictional. The campus artwork and room photos are AI-generated. Owners supply their own distances and vacancy counts. Only the four demo campuses have approximate map pins. Additional colleges are searchable through their listings. Straight-line distances may differ from travel distances.
-- This is a local demo. Listing management depends on a browser cookie that expires after 90 days. Clearing it loses edit access. Saved IDs live in local storage on that device. There is no account recovery or cross-device sync.
+- Listing management depends on a browser cookie that expires after 90 days. Clearing it loses edit access. Saved IDs live in local storage on that device. There is no account recovery or cross-device sync.
+- This demo allows anyone to publish a listing. A public marketplace would need moderation, abuse prevention and owner verification.
 - Contact emails are public. The app opens the user's email client. It does not manage bookings or send email.
 - The browser downloads listing metadata and filters it locally. For a larger dataset, move filtering and pagination into the API. Photos are resized to JPEG in the browser and stored with their listing.
 - The development server requires a manual restart after backend changes. Refresh the page for client changes.
 
-See [Code0 activity log](CODE0.md) for the status of the required extension work.
+The [Code0 activity log](CODE0.md) documents three development reviews, independent checks and the resulting changes.
 
 <details>
 <summary>Demo image credits and generation prompts</summary>
