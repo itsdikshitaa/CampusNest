@@ -1,0 +1,148 @@
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import request from 'supertest'
+import { connectDatabase } from './database.js'
+import { createApp } from './app.js'
+import { seedRooms } from './seed.js'
+import { initialFilters } from '../client/src/rooms.js'
+import { searchRooms, selectRooms } from '../client/src/search.js'
+
+let connection, app
+const example = {
+  name: 'Lotus House', area: 'SG Palya', college: 'Christ University',
+  rent: 8000, deposit: 0, available: 1, distance: 1.2, sharing: 'Double',
+  gender: 'Girls', meals: true, email: 'owner@example.com', description: ''
+}
+
+before(async () => {
+  connection = await connectDatabase({ temporary: true })
+  await seedRooms(connection.db)
+  app = createApp(connection.db)
+})
+after(async () => connection?.close())
+
+test('repeat seeding keeps 9 listings and search combines inclusively priced rooms with meals', async () => {
+  await seedRooms(connection.db)
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  assert.equal(body.length, 9)
+  const filters = { ...initialFilters, search: '  CHRIST ', budget: '7500', meals: true, distance: '1.2', sharing: 'Double' }
+  const matches = selectRooms(body, 'Explore', [], filters, 'Lowest rent')
+  assert.deepEqual(matches.map(item => item.name), ['Olive House PG'])
+  assert.equal(selectRooms(body, 'Explore', [], initialFilters, 'Lowest rent')[0].rent, 6000)
+})
+
+test('campus searches combine named distances and nearby map pins without changing owner data', async () => {
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  const search = searchRooms(body, { ...initialFilters, search: 'PGs near Christ University, Bengaluru' })
+  assert.equal(search.title, 'Near Christ University')
+  assert.equal(search.beds, 8)
+  assert.equal(search.open, 6)
+  assert.equal(search.results[0].name, 'Maple Residency')
+  const crossCampus = search.results.find(room => room.name === 'Sunrise PG')
+  assert.equal(crossCampus.reference, 'Christ University')
+  assert.ok(crossCampus.distance > 2 && crossCampus.distance <= 3)
+  assert.equal(body.find(room => room.name === 'Sunrise PG').distance, 1.1)
+  const shortWalk = searchRooms(body, { ...initialFilters, search: 'christ', distance: '1' })
+  assert.equal(shortWalk.beds, 3)
+  assert.deepEqual(shortWalk.results.map(room => room.name), ['Maple Residency', 'Skyline PG'])
+  assert.deepEqual(shortWalk.suggestions.map(item => item.field), ['college', 'name', 'name'])
+})
+
+test('area, PG, location and alias searches show the relevant colleges and vacancy counts', async () => {
+  const { body } = await request(app).get('/api/rooms').expect(200)
+  const search = (query, filters) => searchRooms(body, { ...initialFilters, search: query, ...filters })
+  assert.equal(search('S.G. Palya').open, 2)
+  assert.equal(search('MCC').title, 'Near Mount Carmel College')
+  assert.equal(search("St Joseph's").title, 'Near St Joseph’s University')
+  assert.equal(search('olive house').related[0].name, 'Christ University')
+  assert.equal(search('unknown locality').total, 0)
+  const local = search('', { origin: { latitude: 12.9344, longitude: 77.6059 }, distance: '1' })
+  assert.equal(local.related[0].name, 'Christ University')
+  assert.equal(local.results[0].reference, 'you')
+  assert.equal(local.beds, 3)
+})
+
+test('full listings are distinguishable from no matches, including legacy data with no map pin', () => {
+  const listing = { ...example, available: 0 }
+  const filters = { ...initialFilters, search: 'Lotus House' }
+  const named = searchRooms([listing], filters)
+  assert.equal(named.results.length, 1)
+  assert.equal(named.beds, 0)
+  assert.equal(named.full, 1)
+  const available = searchRooms([listing], { ...filters, search: 'Christ', availability: 'Available only' })
+  assert.equal(available.results.length, 0)
+  assert.equal(available.total, 1)
+  assert.equal(searchRooms([listing], { ...filters, availability: 'Full only' }).results.length, 1)
+  const local = searchRooms([listing], { ...initialFilters, origin: { latitude: 12.93, longitude: 77.6 } })
+  assert.equal(local.total, 0)
+})
+
+test('invalid payloads, malformed JSON and IDs return structured errors without writes', async () => {
+  const rooms = connection.db.collection('rooms')
+  const initialCount = await rooms.countDocuments()
+  for (const bad of [{ rent: -1 }, { name: ' ' }, { email: 'bad' }, { available: 1.5 }, { owner: 'forged' },
+    { location: { latitude: 91, longitude: 0 } }, { location: { latitude: 10 } }]) {
+    const result = await request(app).post('/api/rooms').send({ ...example, ...bad }).expect(400)
+    assert.ok(result.body.error)
+  }
+  await request(app).post('/api/rooms').type('json').send('{').expect(400)
+  await request(app).delete('/api/rooms/bad').send({ version: 1 }).expect(400)
+  assert.equal(await rooms.countDocuments(), initialCount)
+})
+
+test('only the creating browser can edit and delete, and stale writes fail', async () => {
+  const owner = request.agent(app)
+  const visitor = request.agent(app)
+  const { body: room } = await owner.post('/api/rooms').send(example).expect(201)
+  const path = '/api/rooms/' + room._id
+  assert.equal(room.mine, true)
+  assert.equal(room.owner, undefined)
+  const update = { ...example, available: 0, version: room.version }
+  await visitor.put(path).send(update).expect(404)
+  await visitor.delete(path).send({ version: room.version }).expect(404)
+  const { body: full } = await owner.put(path).send(update).expect(200)
+  await owner.put(path).send(update).expect(409)
+  await owner.delete(path).send({ version: room.version }).expect(409)
+  const stored = await connection.db.collection('rooms').findOne({ name: example.name })
+  assert.equal(stored.available, 0)
+  const { body: entries } = await visitor.get('/api/rooms').expect(200)
+  assert.equal(entries.find(item => item._id === room._id).mine, false)
+  assert.ok(!selectRooms(entries, 'Explore', [], initialFilters).some(item => item._id === room._id))
+  assert.equal(selectRooms(entries, 'Saved', [room._id], initialFilters)[0].available, 0)
+  const { body: ownEntries } = await owner.get('/api/rooms').expect(200)
+  assert.equal(selectRooms(ownEntries, 'My listings', [], initialFilters).length, 1)
+  await owner.delete(path).send({ version: full.version }).expect(204)
+  assert.equal(await connection.db.collection('rooms').findOne({ name: example.name }), null)
+})
+
+test('database failures return a usable message without connection details', async () => {
+  const offline = createApp({ collection: () => ({
+    find() { throw new Error('private connection details') }
+  }) })
+  const result = await request(offline).get('/api/rooms').expect(500)
+  assert.equal(result.body.error, 'Database request failed. Please try again.')
+})
+
+test('the same browser can manage its listing after MongoDB restarts', async t => {
+  const dataPath = await mkdtemp(join(tmpdir(), 'campusnest-test-'))
+  t.after(() => rm(dataPath, { recursive: true, force: true }))
+  const first = await connectDatabase({ dataPath })
+  let created
+  try {
+    created = await request(createApp(first.db)).post('/api/rooms').send(example).expect(201)
+  } finally {
+    await first.close()
+  }
+  const second = await connectDatabase({ dataPath })
+  try {
+    const cookie = created.headers['set-cookie'][0].split(';')[0]
+    const response = await request(createApp(second.db)).get('/api/rooms').set('Cookie', cookie).expect(200)
+    assert.equal(response.body[0]._id, created.body._id)
+    assert.equal(response.body[0].mine, true)
+  } finally {
+    await second.close()
+  }
+})
