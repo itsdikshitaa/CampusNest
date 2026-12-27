@@ -1,122 +1,137 @@
 # CampusNest
 
-CampusNest helps students find rooms and paying guest accommodation near Lovely Professional University (LPU) in Phagwara and four campuses in Bengaluru. Students can check rent, deposit, meals and bed counts. Owners can mark the last bed as taken without deleting the listing.
+CampusNest is a student PG marketplace that starts with Lovely Professional University in Phagwara. Students can search and compare homes, estimate stay costs, save listings, ask for visits and review properties. Owners manage property details, room types, bed status, pricing and visit requests. Admins review listings and feedback and verify owners and properties.
 
-[Open CampusNest](https://campusnest-9kpi.onrender.com/) · [Explore the LPU demo](https://campusnest-9kpi.onrender.com/?q=LPU)
-
-## Try the LPU search
-
-CampusNest now opens on **LPU, Phagwara**. It includes 33 public LPU-area directory entries, concentrated around Law Gate, Green Valley, Simar Enclave, University View and Maheru. Listings link to public sources and Google Maps area searches. Where sources do not publish current rent or vacancies, those fields are omitted. The browser requests location and calculates each displayed distance locally. These distances use sample property pins, and all cards use sample photos. The nine Bengaluru examples remain fictional demo listings and are available from the **Bengaluru** quick search. The **List a room** form pre-fills the selected campus and city.
-
-The campus is in Phagwara, Punjab. [LPU contact information](https://www.lpu.in/contact-us/contact-us.php). The search uses an approximate campus point from [OpenStreetMap via Mapcarta](https://mapcarta.com/N1406003115). The neighbourhood names reflect the [area around LPU](https://theprint.in/india/education/around-lpu-how-a-rural-backwater-turned-into-a-student-hub-buzzing-with-activity-opportunity/3059441/). Bengaluru demo prices, properties, pins and vacancies are illustrative.
-
-React renders the search and listing forms. A Node.js process serves the frontend and the Express API from one origin. The API uses the MongoDB driver to store listings, photos and ownership information.
+The app uses React 19 and Vite, Express 5, Mongoose 9 and MongoDB. The repo is an npm workspace with separate `client/` and `server/` projects.
 
 ## Run locally
 
-Use Node.js 22.13+ or Node.js 24 and npm. From the repository root run the following commands.
+Use Node.js 22.13+ and npm 10+. From the repository root:
 
 ```sh
-npm ci
+npm install
 npm run dev
 ```
 
-Open [CampusNest](http://127.0.0.1:3000). On first use the local MongoDB launcher downloads a real MongoDB binary. On the Windows test machine the archive was about 782 MB. Allow time and disk space for the download and extraction. Later runs reuse the binary. The local WiredTiger database persists under `~/.campusnest/data`. Run one copy of the app at a time. Stop it with Ctrl+C.
+Open [CampusNest on Vite](http://127.0.0.1:5173). Vite proxies `/api` to the Express server on port 3000. If `MONGODB_URI` is blank in development, the server starts a local persistent MongoDB instance at `~/.campusnest-marketplace/data`; its first start may download a MongoDB binary. To use a local MongoDB or Atlas, copy `server/.env.example` to `server/.env` and set `MONGODB_URI`.
 
-For an existing MongoDB deployment, set the environment variable `MONGODB_URI` to a connection string containing a dedicated database name before starting the app. For example, in PowerShell use `$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/campusnest'`. Set `SEED_DEMO=false` to skip inserting the 13 demo listings on startup. Existing records are preserved. Set `PORT` to change the port.
+With `SEED_DEMO=true`, startup idempotently seeds sample LPU-area and Bengaluru listings. Sample listings have demo labels. Public LPU directory references preserve source links, show only published price details, and mark source rates as starting prices when the publisher does. Unpublished prices and vacancies stay empty. Directory cards use clearly labelled sample photos; demo map pins, photos, room inventory and pricing are illustrative.
 
-To run the production build, stop the development server first.
+For a production build and local production server:
 
 ```sh
 npm run build
 npm start
 ```
 
-## Deploy on Render with MongoDB Atlas
+The production server serves the built client and API from the same origin. Check `GET /api/health` for the service health response.
 
-The [Render Blueprint](render.yaml) defines one Node.js web service on the free plan in Singapore. Its build runs `npm ci --include=dev && npm run build` and its start command is `npm start`. On Render the server requires a database URI and listens on the assigned port.
+## Environment
 
-1. In Atlas, create or choose a database user with read and write access to the dedicated `campusnest` database. In the cluster's **Connect** dialog, choose **Drivers and Client Libraries** and copy the Node.js connection string. Insert the database credentials privately and set the path after the host to `/campusnest`. Preserve any query options. Follow MongoDB's [connection string rules](https://www.mongodb.com/docs/manual/reference/connection-string-formats/) for special characters.
-2. Open [Render's Blueprint setup](https://dashboard.render.com/select-repo?type=blueprint), connect the GitHub repository, choose `main` and use the root `render.yaml`. Put the complete Atlas URI in **MONGODB_URI** when prompted. The Blueprint uses `sync: false` to keep this secret out of Git. Review the service plan before deploying. See [Render Blueprints](https://render.com/docs/infrastructure-as-code).
-3. Once the service exists, copy its [outbound IP ranges](https://render.com/docs/outbound-ip-addresses) under **Connect → Outbound** into the [Atlas project IP access list](https://www.mongodb.com/docs/atlas/security/ip-access-list/). If the first deploy timed out waiting for database access, redeploy after the access list is active.
-4. Check that the public HTTPS homepage loads and `/api/rooms` returns a JSON array. An empty database with `SEED_DEMO=true` starts with 33 LPU directory entries and nine fictional Bengaluru examples. Run the walkthrough below to check writes, owner access and vacancy refresh. Only use fictional contact details for a public demo.
+- `server/.env.example` lists database, cookie/JWT, seed and optional first-admin settings. Production requires `MONGODB_URI`, `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`; the two JWT secrets must differ.
+- `client/.env.example` supports `VITE_API_URL` for a separately hosted API. Leave it blank for the same-origin deployment in `render.yaml`.
+- Set `CLIENT_ORIGIN` to a comma-separated list only when the browser client is hosted on separate origins. Same-origin requests are accepted automatically. Keep `COOKIE_SAME_SITE=lax` for the included same-origin Render deployment; use `COOKIE_SAME_SITE=none` for a cross-site HTTPS client and API. Production cookies are always `Secure`.
+- Set `SEED_DEMO=false` to skip demo data. Existing records are not deleted.
+- Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` privately once to bootstrap the first admin. The application only creates this account when the email is not already registered.
 
-An existing local database is separate from Atlas. Startup creates the sample listings on Atlas and leaves personal local listings on the original machine.
+## Application areas
 
-## Two-minute demo
+| Area | Main routes | Capabilities |
+| --- | --- | --- |
+| Home | `/` | LPU-first discovery, study-friendly, budget-friendly and pet-friendly searches, featured cards |
+| Explore | `/explore` | Search and filters for city, location, rent, gender policy, room type, amenities and lifestyle |
+| Property detail | `/property/:slug` | Gallery, live room/bed counts, rules, facilities, source links, visit request, reviews and true-cost calculator |
+| Smart match | `/matches` | Preference-based match score with reasons |
+| Saved homes | `/saved` | Account-backed wishlist |
+| Compare | `/compare` | Side-by-side comparison of up to three selected properties |
+| My visits | `/visits` | Student visit request status and cancellation |
+| Owner studio | `/owner` | Listing CRUD, photo URLs, room/bed controls, pricing and visit decisions |
+| Admin workspace | `/admin` | Listing and review moderation, owner/property verification and account suspension |
 
-1. Search for **PGs near Christ University**. The Bengaluru examples give eight available beds at six properties within 3 km. Choose **Within 1 km** to see Maple Residency and Skyline PG with three beds between them. Return to 3 km and choose **Up to ₹8,000** and **Meals included**. Open **Olive House PG** to see the deposit and vacancies.
-2. Save it with the heart, check **Saved**, then reload to show that the shortlist persists.
-3. Click **List a room**. Check the college and city, then enter a property name, locality, distance, monthly rent, deposit, one available bed and an example email. Optionally attach a photo. Publish the listing.
-4. Open **Explore**, clear filters and save the new room. Under **My listings**, open it, select **Edit listing**, set available beds to zero and save.
-5. Explore hides full properties by default. Search for the new listing by name to see **Full**, then switch to **Available only** to see the vacancy message. It also remains marked **Full** under Saved and My listings. Change the bed count back or delete the demo listing from its edit form.
+Browser geolocation is requested for distance labels. Haversine distances are calculated on the client and are not sent to the API. Public search includes only listings with a complete map pin, so each visible property can show a distance when location access is granted. The source-linked LPU directory pins match Google Maps place listings. Directory entries without a confirmed map place remain inactive until a pin is verified. Demo pins are illustrative. Location access can be declined; the app does not send device coordinates to the server.
 
-## How search works
+## Architecture
 
-- Type a college, city, locality or PG name. Select a suggestion with a click or the arrow keys and Enter. Selecting an area or PG shows college links with the shortest distance from matching listings. For example, try **Maheru** or **Koramangala**.
-- Try **vacant rooms near Christ University** or **available PGs in SG Palya**. These phrases select **Available only** by default. Plain college searches include full properties too. Use the availability filter to override either default.
-- Campus and **Near me** searches default to 3 km, nearest first. The radius, budget, room type, gender and meals narrow the matches. The summary counts available beds and full properties across those matches. Availability controls which cards appear.
-- **Near me** uses the browser's location permission on demand. The React app computes distances locally. Each listing can include an optional public map pin. The owner's distance applies to the named campus. Additional campuses and location searches use straight-line distances between pins. Listings without coordinates remain searchable by name, area and the owner's college.
-- Availability refreshes when a search is submitted, when the window regains focus and every 30 seconds while the page is visible.
+```text
+client/
+  src/
+    auth/          session and marketplace contexts
+    components/    app shell, cards, shared UI, error boundary
+    lib/           formatting and distance helpers
+    pages/         home, explore, detail, tenant, owner and admin views
+    api.js         credentialed API client and refresh retry
+server/
+  src/
+    config/        environment and MongoDB connection
+    controllers/   auth, properties, owner, tenant workflows and admin
+    middleware/    role guards, request limits and origin validation
+    models/        User, Property, Room, Bed, Visit and Review
+    routes/        modular Express routers
+    services/      token and property serialization logic
+    schemas.js     Zod request schemas
+    seed.js        idempotent demo data
+  http/            REST Client API examples
+```
 
-## Structure
+### MongoDB relationships
 
-- `client/src/main.jsx` coordinates the Explore, Saved and My listings views. `Browse.jsx` renders filters, cards and details. `LocationSearch.jsx` handles place suggestions and browser location. `search.js` handles matching, distances, vacancy counts and sorting. `ListingForm.jsx` handles create, edit and delete. `rooms.js` contains API calls, image resizing and shared form choices.
-- `server/index.js` starts Express and serves the React app through Vite in development or from `dist` after a build.
-- `server/app.js` validates requests with Zod and uses the MongoDB Node.js driver. `database.js` manages the database lifecycle. `seed.js` inserts fictional examples once using upserts.
-- `server/app.test.js` runs API and persistence tests against isolated MongoDB processes.
+- `User` has a role (`tenant`, `owner`, `admin`), a bcrypt password hash, an account status, verification state, a wishlist of `Property` references and one hashed refresh-token record.
+- `Property` belongs to an owner when owner-created. It stores location, campus/locality, gender policy, amenities, photos, house rules, approval state, verification state and source references. A 2dsphere index supports geospatial queries.
+- `Room` belongs to a property and stores type, capacity, monthly rent, deposit, electricity billing and add-on charges.
+- `Bed` belongs to a room and stores bed type, occupancy state, optional tenant and availability date. Future dates stay out of today's vacancy count, and the next opening date is shown on the property detail. Vacancy counts are derived from bed records rather than a separately edited counter.
+- `Visit` relates tenant, owner and property with a requested date and state transitions.
+- `Review` relates a tenant and property, has a unique `(property, tenant)` index and a moderation state.
+
+Models use timestamps and indexes for email, slug, role/status, property discovery, location, room rent/type, room vacancy and workflow queues.
+
+### Authentication and authorization
+
+Registration accepts tenant or owner roles; admin accounts come from the private bootstrap environment variables. Passwords use bcrypt. Short-lived access JWTs and rotating refresh JWTs use separate secrets and HTTP-only, same-site cookies. Refresh tokens are stored as hashes. Owner, tenant and admin routers use role guards and confirm resource ownership before writes. Authentication, API request rate limits, Helmet headers, Zod validation, body size limits and an origin guard are enabled.
 
 ## API
 
-| Method | Path | Result |
-| --- | --- | --- |
-| GET | `/api/rooms` | Listing metadata, including availability, photo URL and whether this browser owns each room |
-| GET | `/api/rooms/:id/photo` | Uploaded JPEG for one listing |
-| POST | `/api/rooms` | Validate and insert a room, returning 201 |
-| PUT | `/api/rooms/:id` | Replace editable fields using the current version, preserving the existing photo if omitted |
-| DELETE | `/api/rooms/:id` | Delete an owned listing using the current version, returning 204 |
+All routes are under `/api`. Protected browser requests use the HTTP-only session cookies.
 
-The API accepts JSON. Invalid input returns 400, inaccessible or missing listings return 404, and stale updates return 409. Oversized bodies return 413. Database failures return 500 with a generic message. The browser sends an HTTP-only random cookie. MongoDB stores its hash as the owner identifier. Update and delete operations match the ID, owner and version in one write.
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| GET | `/health` | Public | Health check |
+| POST | `/auth/register` | Public | Register a tenant or owner |
+| POST | `/auth/login` | Public | Sign in |
+| POST | `/auth/refresh` | Refresh cookie | Rotate the session |
+| POST | `/auth/logout` | Public | Revoke and clear the session |
+| GET | `/auth/me` | Signed in | Current account |
+| GET | `/properties` | Public | Search and filter approved properties |
+| GET | `/properties/:identifier` | Public | Property detail and approved reviews |
+| GET/POST/DELETE | `/wishlist` and `/wishlist/:propertyId` | Tenant | Read, add or remove saved homes |
+| GET | `/matches` | Tenant | Rank listings against preferences |
+| GET/POST | `/visits` | Tenant | List visits and request a viewing |
+| PATCH | `/visits/:visitId/cancel` | Tenant | Cancel a pending or accepted visit |
+| POST | `/properties/:propertyId/reviews` | Tenant | Submit a review for moderation |
+| GET | `/owner/properties` | Owner | List owned properties |
+| POST | `/owner/properties` | Owner | Create a property for review |
+| PATCH/DELETE | `/owner/properties/:id` | Owner | Edit or archive an owned property |
+| POST | `/owner/properties/:propertyId/rooms` | Owner | Add a room and initial beds |
+| GET | `/owner/rooms/:roomId/beds` | Owner | Read bed occupancy and availability dates |
+| PATCH/DELETE | `/owner/rooms/:roomId` | Owner | Update room settings or remove a room |
+| PATCH | `/owner/beds/:bedId` | Owner | Change occupancy, bed type or availability date |
+| GET/PATCH | `/owner/visits` | Owner | Review and decide on visit requests |
+| GET | `/admin/overview`, `/admin/queue` | Admin | Counts and moderation queue |
+| PATCH | `/admin/properties/:propertyId` | Admin | Approve or reject a listing |
+| PATCH | `/admin/properties/:propertyId/verification` | Admin | Verify or unverify an approved property |
+| PATCH | `/admin/reviews/:reviewId` | Admin | Approve or reject a review |
+| GET/PATCH | `/admin/users` | Admin | List, verify or suspend accounts |
 
-## Verification
+Invalid requests return field-level `400` responses. Missing records return `404`, stale or conflicting workflow changes return `409`, missing authentication returns `401`, and unauthorized roles return `403`. Internal errors return a generic message.
 
-Run `npm test`. The 14 tests use disposable databases even when `MONGODB_URI` is set. They cover duplicate seeding, LPU aliases and vacancies, city filters, sorting, cross-campus searches, input validation, database writes, competing updates, ownership, deletion, database errors and edits after an immediate restart.
+See [server/http/campusnest.http](server/http/campusnest.http) for request examples covering search, registration, room creation, visit scheduling, moderation and verification.
 
-The browser checks covered filtering, no results, saved rooms across reloads, uploading and viewing a photo, publishing, marking a listing full, deleting, and recovering from a failed API request. The layout was checked at widths from 320 to 1440 pixels.
+## Deploy on Render with MongoDB Atlas
 
-## Known limitations
+`render.yaml` builds the client and starts the Express server as one web service. Configure `MONGODB_URI` with a dedicated Atlas database. Render generates independent JWT secrets from the Blueprint. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the service environment if the admin workspace is needed. Restrict Atlas network access to the deployment's outbound addresses. The health check is `/api/health`.
 
-- The nine Bengaluru sample listings, their email addresses and distances are fictional. The 33 LPU-area directory entries were checked against public listings on 27 December 2026; they are not owner-verified, and prices, rooms and vacancies can change. Sample PG pins and photos are illustrative. Browser location is used only in client-side distance calculations and is not sent to the server. Additional colleges are searchable through their listings. Straight-line distances may differ from travel distances.
-- Listing management depends on a browser cookie that expires after 90 days. Clearing it loses edit access. Saved IDs live in local storage on that device. There is no account recovery or cross-device sync.
-- This demo allows anyone to publish a listing. A public marketplace would need moderation, abuse prevention and owner verification.
-- Contact emails are public. The app opens the user's email client. It does not manage bookings or send email.
-- The browser downloads listing metadata and filters it locally. For a larger dataset, move filtering and pagination into the API. Photos are resized to JPEG in the browser and stored with their listing.
-- The development server requires a manual restart after backend changes. Refresh the page for client changes.
+## Operational notes
 
-The [Code0 activity log](CODE0.md) documents three development reviews, independent checks and the resulting changes.
-
-<details>
-<summary>Demo image credits and generation prompts</summary>
-
-The built-in ImageGen tool generated the [campus banner](client/public/images/campus.webp) and 13 room photos in [client/public/images](client/public/images). The first nine came from a single sheet. The four LPU images were generated individually and converted to WebP.
-
-**Campus banner**
-
-Generate a very wide panoramic editorial illustration 3:1 aspect ratio. This is a banner art asset (no text) for a student housing site in Bengaluru. Very pale pastel mint green sky and soft sunlit airy clouds. A sweeping charming illustrated street scene with a small group of young adult Indian students walking with backpacks, a parked mint scooter, lush green leafy tropical street trees and tall coconut palms, coral peach and golden university residence buildings, a clock tower in background, distant soft city skyline, tiny birds. Carefully composed hand-painted gouache with fine clean ink linework and very subtle paper grain, warm modern travel poster, beautifully crafted pastel details, sunlit, sophisticated, natural, joyful. The scene extends along the lower half, figures large enough to see on right foreground. Arrange the important buildings and people center-right, tallest palms at right. Far left edge fades to pale mint as it will be blended out. Keep top 15% sky. No writing, no typography, no signage, no borders, no UI. Landscape ultra wide.
-
-**Room photos**
-
-One high resolution photographic contact sheet for a property rental website exactly 3 columns x 3 rows (9 separate photographs), equal-sized edge-to-edge rectangular panels, NO spaces between images, NO frames, no text or graphics, no people. Entire sheet landscape 3:2 aspect ratio, each panel landscape 3:2. Each photograph a distinct stylish affordable student room in Bengaluru India with plenty of clear bright daylight and warm natural colors, compelling interior photography, authentic Indian upper middle class PG, neat, personal touches, realistic, not luxury. Top left: cozy twin room two single wooden beds with white sheets and warm muted terracotta throws, a tall sunlit window on left, hanging plant, framed prints. Top center: different bright modern single bed, sage green wall, soft white duvet and muted green pillow, small desk to right facing window with city trees outside. Top right: two side by side wooden beds blue blankets, large sunlit windows with tan curtains and warm ivory walls, viewed from foot. Middle row: sunny boho bedroom rattan details single bed, triple beds with mustard yellow throws, twin student room with bright white walls and plants. Bottom row: airy single bed desk and plants, neat triple beds pale blues, charming peach and white twin bedroom. Equal thirds in both axes, zero gutters, realistic photographs fill every panel.
-
-**LPU room prompts**
-
-Each LPU prompt used the common brief below followed by one scene.
-
-> Use case: photorealistic-natural. Generate one 16:9 horizontal interior photograph for a fictional student PG listing near Phagwara, Punjab, India. Natural window light, realistic everyday materials, practical furnishings, tidy, welcoming and affordable. Eye-level wide lens, straight verticals. Keep all beds identifiable in the middle of the frame for a wide website card crop. One full bleed photograph. No people, words, brands, watermark or collage.
-
-- [Room 10](client/public/images/room-10.webp) — Two separate single wooden beds along opposite walls, sage green patterned cotton bedspreads and off-white pillows, a little study table and chairs at the far window with a leafy neem tree outside. Matte cream plaster, simple tiled floor, a muted mustard curtain, sun filtering through the window.
-- [Room 11](client/public/images/room-11.webp) — One single bed with a terracotta cotton throw against a warm ivory wall, a wood laminate desk with a small reading lamp by a grilled window to the left, a tan cupboard, pale stone tile floor, a compact private room viewed diagonally from the doorway in soft morning light.
-- [Room 12](client/public/images/room-12.webp) — Three separate parallel single beds with denim blue and grey cotton sheets, wooden headboards, simple shared study desks, a tall blue steel wardrobe, pale cool walls, daylight through a broad barred window on the right. Wide view from the foot end clearly showing all three beds and the narrow aisles.
-- [Room 13](client/public/images/room-13.webp) — One single light-wood bed with a soft yellow block print quilt and white pillow by a broad window overlooking trees, a light teal accent wall, a compact wooden desk with a chair and two unmarked books, and a simple shelf. Warm late afternoon sunlight. Wide view across the room.
-
-</details>
+- Photo fields accept HTTPS image URLs or the bundled sample image paths. For durable owner uploads, connect an object-storage provider and store its URLs; no uploaded file is stored on the app server.
+- Owner-submitted properties and edits return to pending review. Both coordinates are required for a property submission or approval, and the owner can open its address in Google Maps to copy the exact pin. The owner remains responsible for accurate room prices and occupancy. Verification is an admin-managed marketplace signal, not an external identity check.
+- Visit requests and review moderation are application workflows. Email/SMS delivery and payment collection are not configured.
+- This repository includes API examples but does not include a test suite for the new marketplace routes.

@@ -1,0 +1,139 @@
+@base = http://127.0.0.1:3000/api
+@propertyId = replace-with-property-object-id
+@roomId = replace-with-room-object-id
+@bedId = replace-with-bed-object-id
+@visitId = replace-with-visit-object-id
+@reviewId = replace-with-review-object-id
+
+### Health check
+GET {{base}}/health
+
+### Search LPU-area homes within a budget
+GET {{base}}/properties?city=Phagwara&campus=Lovely%20Professional%20University&maxRent=10000&roomType=double
+
+### Register an owner (stores the HTTP-only session cookies)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Demo Owner",
+  "email": "owner@example.com",
+  "password": "replace-this-with-a-long-password",
+  "role": "owner"
+}
+
+### Read current signed-in account
+GET {{base}}/auth/me
+
+### Create a property (copy its returned id for @propertyId)
+POST {{base}}/owner/properties
+Content-Type: application/json
+
+{
+  "name": "Green Valley Student House",
+  "description": "A furnished student home with study space and shared facilities close to campus.",
+  "address": "Green Valley, near LPU Law Gate, Phagwara, Punjab",
+  "locality": "Green Valley",
+  "city": "Phagwara",
+  "state": "Punjab",
+  "campus": "Lovely Professional University",
+  "latitude": 31.2589,
+  "longitude": 75.6998,
+  "genderPolicy": "co-ed",
+  "amenities": ["Wi-Fi", "Study desk", "Laundry"],
+  "photos": [{ "url": "/images/room-10.webp", "alt": "Sample student room", "position": 0 }],
+  "houseRules": ["Quiet hours after 10:30 pm"],
+  "petsAllowed": false,
+  "studyFriendly": true
+}
+
+### Add a room; beds are created with available status
+POST {{base}}/owner/properties/{{propertyId}}/rooms
+Content-Type: application/json
+
+{
+  "name": "Double sharing",
+  "type": "double",
+  "capacity": 2,
+  "rent": 8200,
+  "deposit": 10000,
+  "electricity": { "billing": "metered", "amount": 0 },
+  "addOnCharges": [{ "name": "Laundry", "amount": 450, "frequency": "monthly" }],
+  "amenities": ["Study desk", "Wardrobe"]
+}
+
+### Admin approves the listing (switch to an admin session first)
+PATCH {{base}}/admin/properties/{{propertyId}}
+Content-Type: application/json
+
+{ "status": "approved" }
+
+### Admin verifies the approved property
+PATCH {{base}}/admin/properties/{{propertyId}}/verification
+Content-Type: application/json
+
+{ "isVerified": true }
+
+### Read owner bed occupancy
+GET {{base}}/owner/rooms/{{roomId}}/beds
+
+### Mark a bed occupied
+PATCH {{base}}/owner/beds/{{bedId}}
+Content-Type: application/json
+
+{ "status": "occupied", "type": "single", "availableFrom": null }
+
+### Schedule a bed to open on a future date
+PATCH {{base}}/owner/beds/{{bedId}}
+Content-Type: application/json
+
+{ "status": "available", "availableFrom": "2026-12-31" }
+
+### Register a tenant in a separate browser/session
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Demo Student",
+  "email": "student@example.com",
+  "password": "replace-this-with-a-long-password",
+  "role": "tenant"
+}
+
+### Save the approved property to the tenant wishlist
+POST {{base}}/wishlist/{{propertyId}}
+Content-Type: application/json
+
+{}
+
+### Rank LPU homes for the tenant
+GET {{base}}/matches?city=Phagwara&maxRent=10000&studyFriendly=true
+
+### Request a visit for an approved property
+POST {{base}}/visits
+Content-Type: application/json
+
+{ "propertyId": "{{propertyId}}", "desiredAt": "2027-02-10T10:30:00.000Z", "note": "I am an LPU student and would like to see the double room." }
+
+### Owner accepts a visit
+### Switch back to the owner session first
+PATCH {{base}}/owner/visits/{{visitId}}
+Content-Type: application/json
+
+{ "status": "accepted", "ownerNote": "Saturday at 10:30 works." }
+
+### Submit a review as the tenant
+### Switch back to the tenant session first
+POST {{base}}/properties/{{propertyId}}/reviews
+Content-Type: application/json
+
+{ "rating": 5, "title": "Convenient for campus", "body": "The location was easy to reach from campus, and the shared areas were clean during my visit." }
+
+### Admin approves the review (switch to an admin session)
+PATCH {{base}}/admin/reviews/{{reviewId}}
+Content-Type: application/json
+
+{ "status": "approved" }
+
+### Log out
+POST {{base}}/auth/logout
