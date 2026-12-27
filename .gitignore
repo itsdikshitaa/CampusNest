@@ -1,7 +1,12 @@
 node_modules/
 dist/
+client/dist/
 .env
 .env.*
+!.env.example
+!server/.env.example
+!client/.env.example
 *.log
 .vscode/
 .DS_Store
+work/
