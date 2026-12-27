@@ -2,13 +2,37 @@
 
 CampusNest is a student PG marketplace that starts with Lovely Professional University in Phagwara. Students can search and compare homes, estimate stay costs, save listings, ask for visits and review properties. Owners manage property details, room types, bed status, pricing and visit requests. Admins review listings and feedback and verify owners and properties.
 
-The app uses React 19 and Vite, Express 5, Mongoose 9 and MongoDB. The repo is an npm workspace with separate `client/` and `server/` projects.
+[Live application](https://campusnest-9kpi.onrender.com/) · [Public GitHub repository](https://github.com/itsdikshitaa/CampusNest)
+
+## Try the demo
+
+1. Open [Explore student homes near LPU](https://campusnest-9kpi.onrender.com/explore?city=Phagwara). Search for **Law Gate** or enter a maximum monthly rent to narrow the results.
+2. Open a sample listing. Check which rooms have open beds and use the cost calculator to see how rent, deposit and add-ons affect the estimate. Sample prices and vacancies are illustrative.
+3. Return to Explore and use the **+** on two cards to add them to your comparison. Open [Compare](https://campusnest-9kpi.onrender.com/compare) to view them side by side.
+
+![CampusNest search near LPU with monthly budget and room filters, sample PG cards, per-bed rents and vacancy counts](docs/campusnest-explore.png)
+
+## Technologies used
+
+React 19 and Vite power the frontend. The Node.js backend uses Express 5 for the HTTP API, Zod for input validation and Mongoose 9 to read and write MongoDB documents. The repo is an npm workspace with separate `client/` and `server/` projects. Render hosts the application, and MongoDB Atlas stores the deployed data.
+
+## AI development experience with Code0
+
+I used the Frigga Code0 VS Code extension’s Git Tree and Diff views during development of the original CampusNest search and listing API. I reviewed the changes in Code0 and independently checked the behavior with browser, API and database tests. These results describe the version tested at the time. [Development log and tested revision](https://github.com/itsdikshitaa/CampusNest/blob/ec7dbfe/CODE0.md)
+
+| Task | How Code0 helped | Independent check and outcome |
+| --- | --- | --- |
+| Fix vacancy searches | Reading the search diff showed that phrases such as “vacant rooms near” could become part of the college name. | I reproduced four missed matches, then reran the searches after the fix. All four found the available bed. |
+| Test simultaneous owner edits | Comparing the update handler with its test showed that the original test sent the edits one after the other. | I sent two edits concurrently with the same starting version. One succeeded, one returned HTTP 409, and a fresh read matched the successful edit. |
+| Verify ownership across a database restart | Reviewing the database changes alongside the restart test showed that the test only read the listing after restart. | I restarted the isolated database, edited the listing with the original browser cookie and queried MongoDB. The saved vacancy count was zero and the version increased once. |
 
 ## Run locally
 
-Use Node.js 22.13+ and npm 10+. From the repository root:
+Install Node.js 22.13+ and npm 10+, then run these commands in a terminal.
 
 ```sh
+git clone https://github.com/itsdikshitaa/CampusNest.git
+cd CampusNest
 npm install
 npm run dev
 ```
